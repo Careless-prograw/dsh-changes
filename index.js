@@ -975,6 +975,29 @@ export function apply(ctx, config) {
     return fs.readText(target, signal)
   }
 
+  /**
+   * Whether a failed read means "this file is no longer on disk".
+   *
+   * The change recorder never reports deletions, so a file an agent deleted — or
+   * folded into another one and removed — keeps its pending entry while the bytes
+   * are gone. That is a fact about the workspace, not a plugin failure, and the
+   * panel has to say so instead of echoing `ENOENT`.
+   */
+  const isMissingError = (error) => /ENOENT|not found|no such file|cannot find/i.test(messageOf(error))
+
+  /** Read a file, reporting a vanished file as `missing` rather than a raw error. */
+  const readTextIfPresent = async (absolute, signal) => {
+    try {
+      return { ok: true, text: await readTextAt(absolute, signal) }
+    } catch (error) {
+      if (isMissingError(error)) return { ok: false, missing: true }
+      return { ok: false, error: messageOf(error) }
+    }
+  }
+
+  /** The one message the panel shows when the bytes are simply gone. */
+  const MISSING_FILE = '文件已不在磁盘上（可能被删除或改名），无法撤销'
+
   const writeTextAt = async (absolute, text, signal, sessionId) => {
     const fs = filesystem()
     const target = await fs.resolve(absolute, { signal })
@@ -1033,13 +1056,26 @@ export function apply(ctx, config) {
     const absolute = absoluteOf(cwd, file)
     let lines
     let trailingNewline
-    try {
-      const current = await readTextAt(absolute, signal)
-      const split = splitLines(current)
+    const read = await readTextIfPresent(absolute, signal)
+    if (read.ok !== true) {
+      // The file is gone. When this batch *created* it, the change it represented
+      // is already undone — settle the entry instead of failing forever. When it
+      // existed before, undoing means restoring it, which is not supported: say
+      // exactly that.
+      if (read.missing === true && diff.before === false) {
+        const settled = freshDecision(sessionId, batch.seq, file.path)
+        settled.done = true
+        settled.kind = 'reject'
+        persistDecision(sessionId, settled, 'all')
+        return { ok: true, path: file.path, hunks: 0, alreadyGone: true }
+      }
+      if (read.missing === true) return { ok: false, code: 'missing', error: MISSING_FILE, missing: true }
+      return { ok: false, code: 'read-failed', error: `读取失败：${read.error}` }
+    }
+    {
+      const split = splitLines(read.text)
       lines = split.lines
       trailingNewline = split.trailingNewline
-    } catch (error) {
-      return { ok: false, code: 'read-failed', error: `读取失败：${messageOf(error)}` }
     }
     for (let index = diff.hunks.length - 1; index >= 0; index -= 1) {
       const result = reverseOne(lines, diff.hunks[index], 0)
@@ -1248,20 +1284,8 @@ export function apply(ctx, config) {
     if (events.length === 0) return { ok: true, changed: false }
     events.sort((left, right) => (right.at - left.at) || (right.seq - left.seq))
 
-    const absolute = absoluteOf(cwd, { path: merged.path })
-    let split
-    let missing = false
-    try {
-      split = splitLines(await readTextAt(absolute, signal))
-    } catch {
-      // A rejected creation deleted the file, so the state this rewind has to
-      // restore may hold content the disk no longer has. Start from empty and let
-      // the redo put it back; anything that still does not chain fails below.
-      missing = true
-      split = { lines: [], trailingNewline: true }
-    }
-    let lines = split.lines
-
+    // Declared before the read below uses it: a `const` arrow function is in the
+    // temporal dead zone until its own line.
     const cache = new Map()
     const diffFor = async (seq) => {
       if (cache.has(seq)) return cache.get(seq)
@@ -1270,6 +1294,30 @@ export function apply(ctx, config) {
       cache.set(seq, diff)
       return diff
     }
+
+    const absolute = absoluteOf(cwd, { path: merged.path })
+    let split
+    let missing = false
+    const read = await readTextIfPresent(absolute, signal)
+    if (read.ok === true) {
+      split = splitLines(read.text)
+    } else if (read.missing === true) {
+      // Only a file this Session created can legitimately be absent here: a
+      // rejection of its creation deleted it, and this rewind has to put it back.
+      // A file that existed before the Session and has since disappeared is a
+      // different story — restoring it is not supported, so say so instead of
+      // rebuilding it from a diff.
+      const earliest = merged.parts[0]
+      const first = earliest === undefined ? undefined : await diffFor(earliest.seq)
+      if (first === undefined || first.before !== false) {
+        return { ok: false, code: 'missing', error: MISSING_FILE, missing: true }
+      }
+      missing = true
+      split = { lines: [], trailingNewline: true }
+    } else {
+      return { ok: false, code: 'read-failed', error: `读取失败：${read.error}` }
+    }
+    let lines = split.lines
 
     for (const event of events) {
       const diff = await diffFor(event.seq)
@@ -2106,12 +2154,12 @@ export function apply(ctx, config) {
     const shift = shiftFor(diff.hunks, applied, hunkIdx)
 
     const absolute = absoluteOf(collected.cwd, file)
-    let split
-    try {
-      split = splitLines(await readTextAt(absolute, signal))
-    } catch (error) {
-      return { ok: false, code: 'read-failed', error: `读取失败：${messageOf(error)}` }
+    const read = await readTextIfPresent(absolute, signal)
+    if (read.ok !== true) {
+      if (read.missing === true) return { ok: false, code: 'missing', error: MISSING_FILE, missing: true }
+      return { ok: false, code: 'read-failed', error: `读取失败：${read.error}` }
     }
+    const split = splitLines(read.text)
     const result = reverseOne(split.lines, hunk, shift)
     if (!result.ok) {
       return { ok: false, code: 'conflict', error: '文件已漂移：当前内容与该改动块不一致，未写入' }
@@ -2192,6 +2240,7 @@ export function apply(ctx, config) {
     }
     const failures = []
     const skipped = []
+    const missing = []
     let handled = 0
     for (const file of targets) {
       // A binary or oversized file has no revertible lines; a bulk revert
@@ -2203,9 +2252,12 @@ export function apply(ctx, config) {
       }
       const result = await operation(file, collected.cwd, signal)
       if (result.ok) handled += 1
+      // A file that is no longer on disk cannot be written back, and one such
+      // file must not turn the whole bulk action red: report it on its own.
+      else if (skipUnrevertible && result.code === 'missing') missing.push(file.display)
       else failures.push(`${file.display}：${result.error ?? result.code}`)
     }
-    return { ok: failures.length === 0, handled, failures, skipped, total: targets.length }
+    return { ok: failures.length === 0, handled, failures, skipped, missing, total: targets.length }
   }
 
   // ------------------------------------------------------------------ transport

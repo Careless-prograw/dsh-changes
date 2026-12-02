@@ -40,6 +40,7 @@ window.__ModuleLoader__.load({
         'bar.failed': '操作失败',
         'bar.retry': '重试',
         'bar.droppedSome': '已撤销 {handled} 个文件，{skipped} 个二进制 / 超大文件只能保留',
+        'bar.droppedMissing': '已撤销 {handled} 个文件；{missing} 个文件已不在磁盘上（可能被删除或改名），无法撤销——单独「接受」可清掉这些条目',
         'bar.empty': '本会话改动已全部处理',
         'bar.broken': '变更记录器不可用，暂时无法提供改动提示',
         'bar.keepOne': '已保留 {name}',
@@ -140,6 +141,7 @@ window.__ModuleLoader__.load({
         'bar.failed': 'The action failed',
         'bar.retry': 'Retry',
         'bar.droppedSome': 'Reverted {handled} files; {skipped} binary or oversized files can only be kept',
+        'bar.droppedMissing': 'Reverted {handled} files; {missing} are no longer on disk (deleted or renamed), so they cannot be reverted — accept them individually to clear them',
         'bar.empty': 'Every change in this session has been handled',
         'bar.broken': 'The change recorder is unavailable, so there is nothing to review',
         'bar.keepOne': 'Kept {name}',
@@ -1191,7 +1193,11 @@ window.__ModuleLoader__.load({
       const reportDrop = (result) => {
         if (result?.ok === true) {
           const skipped = result.skipped?.length ?? 0
-          if (skipped > 0) flash(t('bar.droppedSome', { handled: result.handled ?? 0, skipped }), true)
+          const gone = result.missing?.length ?? 0
+          // A file that is no longer on disk could not be written back; say so
+          // instead of reporting a clean "everything reverted".
+          if (gone > 0) flash(t('bar.droppedMissing', { handled: result.handled ?? 0, missing: gone }), true)
+          else if (skipped > 0) flash(t('bar.droppedSome', { handled: result.handled ?? 0, skipped }), true)
           else flash(t('bar.droppedAll'), false)
           return
         }

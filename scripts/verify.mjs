@@ -72,6 +72,11 @@ const checks = {
   'rewind refuses instead of guessing': host.includes("code: 'conflict', dryRun"),
   'rewind stops when a file cannot be restored': host.includes('failures.length > 0'),
   'decision clock is persisted': host.includes('hunksAt'),
+  // The recorder never reports deletions, so a pending entry can outlive its file.
+  'a vanished file is named, not thrown': host.includes('const MISSING_FILE ='),
+  'missing reads are recognised': host.includes('const isMissingError ='),
+  'bulk revert skips a vanished file': host.includes("result.code === 'missing'"),
+  'a vanished creation settles itself': host.includes('alreadyGone: true'),
   'empty session returns the full shape': host.includes('pendingBatches: 0, files: 0, pending: 0, added: 0, deleted: 0 }'),
   'state reads totals defensively': host.includes('collected.totals?.pending ?? 0'),
 }
@@ -116,6 +121,7 @@ const clientChecks = {
   'disabled entries look disabled': client.includes("'data-disabled'") && client.includes('.dshc-dd__item[data-disabled="true"]'),
   'the list hangs off the right edge': client.includes("'data-align': align === 'left' ? 'left' : 'right'"),
   'an unchosen value looks unset': client.includes("'data-placeholder'"),
+  'vanished files are reported separately': client.includes('bar.droppedMissing'),
 }
 for (const [label, present] of Object.entries(clientChecks)) {
   console.log(`  ${present ? 'ok  ' : 'MISS'} ${label}`)

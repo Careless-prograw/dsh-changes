@@ -524,6 +524,21 @@ window.__ModuleLoader__.load({
    it separates from its own row tint by lightness instead of matching it. The
    mix resolves per theme: lighter on a dark surface, darker on a light one. */
 .dshc-line[data-kind="add"] .dshc-line__txt,.dshc-line[data-kind="del"] .dshc-line__txt{color:color-mix(in srgb, var(--dshc-marker) 58%, var(--dsw-alias-label-primary,#f2f3f5))}
+/* Stacked layout turns the list into a wrapped strip of tabs, the way an editor
+   stacks its open files: the name sits next to its own numbers, and the pane only
+   takes as many rows as there are files. */
+.dshc-chips{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;padding:8px}
+.dshc-chips .dshc-more{margin:0}
+.dshc-chip{display:inline-flex;align-items:center;gap:6px;max-width:280px;padding:3px 8px;border:1px solid var(--dsw-alias-border-l2,#303239);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary,#f2f3f5);font:inherit;font-size:11.5px;line-height:16px;cursor:pointer}
+.dshc-chip:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
+.dshc-chip[data-selected="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.18));border-color:var(--dsw-alias-state-business-primary,#6c8cff)}
+.dshc-chip[data-handled="true"]{opacity:.55}
+.dshc-chip__name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--dsw-font-mono,ui-monospace,Menlo,Consolas,monospace)}
+.dshc-chip__stat{display:inline-flex;gap:5px;flex:none;font-family:var(--dsw-font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:10.5px}
+.dshc-chip__dot{width:6px;height:6px;border-radius:50%;flex:none;background:currentColor}
+.dshc-chip__dot[data-status="accepted"]{color:var(--dsw-alias-state-success-primary,#63c08a)}
+.dshc-chip__dot[data-status="rejected"]{color:var(--dsw-alias-state-error-primary,#f07070)}
+.dshc-chip__dot[data-status="partial"]{color:var(--dsw-alias-state-warning-primary,#e0b062)}
 .dshc-more{margin:6px 10px 2px;padding:4px 8px;border:1px dashed var(--dsw-alias-border-l2,#303239);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,#6f7683);font:inherit;font-size:11px;cursor:pointer;text-align:center}
 .dshc-more:hover{color:var(--dsw-alias-label-secondary,#9aa0ad);border-color:var(--dsw-alias-border-l3,#3a3d45)}
 .dshc-base{flex:none;padding:6px 10px;border-bottom:1px solid var(--dsw-alias-border-l2,#303239);color:var(--dsw-alias-label-tertiary,#6f7683);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1078,15 +1093,21 @@ window.__ModuleLoader__.load({
       const [checkpointSeq, setCheckpointSeq] = useState('')
       // Two panes either side by side or stacked, with a divider the user drags.
       // The choice is remembered per browser: it is a reading preference, not
-      // Session state, so it never travels to the Host.
+      // Session state, so it never travels to the Host. Each layout keeps its own
+      // split: a stacked list of chips needs far less room than a column of rows.
       const [layout, setLayout] = useState(() => readView().layout === 'stack' ? 'stack' : 'side')
-      const [split, setSplit] = useState(() => {
-        const stored = Number(readView().split)
-        return Number.isFinite(stored) && stored >= 15 && stored <= 85 ? stored : 45
+      const [splits, setSplits] = useState(() => {
+        const stored = readView()
+        const clamp = (value, fallback) => {
+          const number = Number(value)
+          return Number.isFinite(number) && number >= 15 && number <= 85 ? number : fallback
+        }
+        return { side: clamp(stored.splitSide, 45), stack: clamp(stored.splitStack, 30) }
       })
+      const split = layout === 'side' ? splits.side : splits.stack
       const bodyRef = useRef(null)
-      const splitRef = useRef(split)
-      splitRef.current = split
+      const splitsRef = useRef(splits)
+      splitsRef.current = splits
       const dragRef = useRef(undefined)
       const [dragging, setDragging] = useState(false)
       const focus = useStore(focusStore)
@@ -1246,7 +1267,10 @@ window.__ModuleLoader__.load({
           : (event.clientY - drag.rect.top) / drag.rect.height
         // 15–85%: either pane stays usable, and the divider cannot be lost.
         const clamped = Math.min(0.85, Math.max(0.15, ratio))
-        setSplit(Math.round(clamped * 100))
+        const percent = Math.round(clamped * 100)
+        setSplits((current) => (current[drag.side ? 'side' : 'stack'] === percent
+          ? current
+          : { ...current, [drag.side ? 'side' : 'stack']: percent }))
         event.preventDefault()
       }, [])
 
@@ -1255,8 +1279,21 @@ window.__ModuleLoader__.load({
         dragRef.current = undefined
         setDragging(false)
         event.currentTarget.releasePointerCapture?.(event.pointerId)
-        writeView({ split: splitRef.current })
+        // Written once, on release: a synchronous localStorage write per pointer
+        // move would cost frames for no benefit.
+        writeView({ splitSide: splitsRef.current.side, splitStack: splitsRef.current.stack })
       }, [])
+
+      /** Arrow-key resizing on the divider, with the same bookkeeping as a drag. */
+      const nudgeSplit = useCallback((delta) => {
+        const key = layout === 'side' ? 'side' : 'stack'
+        const next = Math.min(85, Math.max(15, splitsRef.current[key] + delta))
+        setSplits((current) => ({ ...current, [key]: next }))
+        writeView({
+          splitSide: key === 'side' ? next : splitsRef.current.side,
+          splitStack: key === 'stack' ? next : splitsRef.current.stack,
+        })
+      }, [layout])
 
       // -------------------------------------------------------------- render
 
@@ -1545,6 +1582,37 @@ window.__ModuleLoader__.load({
       // list — the count and the rows then always agree.
       const visibleFiles = showHandled ? [...pendingFiles, ...handledFiles] : pendingFiles
 
+      // Stacked layout gets chips: a full-width row per file wastes the vertical
+      // space the diff needs, while a wrapped strip of tabs reads like an editor's
+      // tab bar and puts the name next to its own numbers.
+      const fileChip = (file) => {
+        const state = file.status === undefined || file.status === 'pending'
+          ? undefined
+          : t(STATUS_LABEL[file.status] ?? 'panel.statusPending')
+        return h(
+          'button',
+          {
+            key: file.path,
+            type: 'button',
+            className: 'dshc-chip',
+            'data-selected': file.path === selected.path,
+            'data-handled': file.handled === true,
+            title: state === undefined ? file.display : `${file.display} · ${state}`,
+            onClick: () => setSelected({ path: file.path, seq: undefined }),
+          },
+          state === undefined
+            ? null
+            : h('span', { className: 'dshc-chip__dot', 'data-status': file.status, 'aria-hidden': 'true' }),
+          h('span', { className: 'dshc-chip__name' }, baseName(file.display)),
+          h(
+            'span',
+            { className: 'dshc-chip__stat' },
+            h('span', { className: 'dshc-plus' }, `+${formatStat(file.added)}`),
+            h('span', { className: 'dshc-minus' }, `−${formatStat(file.deleted)}`),
+          ),
+        )
+      }
+
       const fileRow = (file) => h(
         'button',
         {
@@ -1581,8 +1649,11 @@ window.__ModuleLoader__.load({
 
       const fileList = h(
         'div',
-        { className: 'dshc-files', style: paneStyle },
-        visibleFiles.map(fileRow),
+        {
+          className: layout === 'stack' ? 'dshc-files dshc-chips' : 'dshc-files',
+          style: paneStyle,
+        },
+        visibleFiles.map(layout === 'stack' ? fileChip : fileRow),
         handledFiles.length === 0
           ? null
           : h('button', {
@@ -1762,18 +1833,10 @@ window.__ModuleLoader__.load({
               const step = event.shiftKey ? 10 : 2
               if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
                 event.preventDefault()
-                setSplit((value) => {
-                  const next = Math.max(15, value - step)
-                  writeView({ split: next })
-                  return next
-                })
+                nudgeSplit(-step)
               } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
                 event.preventDefault()
-                setSplit((value) => {
-                  const next = Math.min(85, value + step)
-                  writeView({ split: next })
-                  return next
-                })
+                nudgeSplit(step)
               }
             },
           }),

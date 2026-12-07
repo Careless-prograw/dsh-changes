@@ -129,6 +129,11 @@ const clientChecks = {
   'the divider is draggable': client.includes("className: 'dshc-splitter'")
     && client.includes('setPointerCapture'),
   'the pane split is remembered': client.includes("'dsh-changes:view'"),
+  // Stacked layout spends vertical space on rows nobody needs: chips wrap, and put
+  // the name beside its own numbers.
+  'the stacked list is a chip strip': client.includes("className: layout === 'stack' ? 'dshc-files dshc-chips'"),
+  'a chip keeps name and numbers together': client.includes("className: 'dshc-chip__name'"),
+  'each layout keeps its own split': client.includes('splitSide') && client.includes('splitStack'),
   'vanished files are reported separately': client.includes('bar.droppedMissing'),
   // Two code paths report a bulk revert (the bar and the panel); both must know
   // about vanished files, which is exactly what one of them missed in 1.9.2.

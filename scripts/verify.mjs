@@ -122,6 +122,20 @@ const clientChecks = {
   'the list hangs off the right edge': client.includes("'data-align': align === 'left' ? 'left' : 'right'"),
   'an unchosen value looks unset': client.includes("'data-placeholder'"),
   'vanished files are reported separately': client.includes('bar.droppedMissing'),
+  // Two code paths report a bulk revert (the bar and the panel); both must know
+  // about vanished files, which is exactly what one of them missed in 1.9.2.
+  'both bulk-revert paths report vanished files': (client.match(/bar\.droppedMissing/g) ?? []).length >= 4,
+  // The dock grows upward from the composer, so a list rendered *after* the bar
+  // shoves the bar (and its toggle) up the moment it opens.
+  'the file list renders above the bar': (() => {
+    const from = client.indexOf('function ChangesBar')
+    const to = client.indexOf('/** The right sidebar page')
+    const body = client.slice(from, to)
+    const main = body.slice(body.lastIndexOf('h(Styles),'))
+    const list = main.indexOf("className: 'dshc-list'")
+    const bar = main.indexOf("{ className: 'dshc-bar' },")
+    return list >= 0 && bar >= 0 && list < bar
+  })(),
 }
 for (const [label, present] of Object.entries(clientChecks)) {
   console.log(`  ${present ? 'ok  ' : 'MISS'} ${label}`)

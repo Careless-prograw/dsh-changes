@@ -400,7 +400,9 @@ window.__ModuleLoader__.load({
 .dshc-act--primary{background:var(--dsw-alias-button-contrast-fill,#f2f3f5);color:var(--dsw-alias-label-primary-inverted,#17181c);font-weight:600}
 .dshc-act--primary:hover{background:var(--dsw-alias-button-contrast-fill,#ffffff);filter:brightness(1.04)}
 .dshc-act:disabled,.dshc-btn:disabled,.dshc-mini:disabled{opacity:.45;cursor:default}
-.dshc-list{margin-top:8px;border:1px solid var(--dsw-alias-border-l2,#303239);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1,#1f2024);overflow:hidden;max-height:236px;overflow-y:auto}
+/* The list sits *above* the bar, so the gap belongs under it: the bar stays put
+   when the list opens, and the pointer never has to chase the toggle. */
+.dshc-list{margin-bottom:8px;border:1px solid var(--dsw-alias-border-l2,#303239);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1,#1f2024);overflow:hidden;max-height:236px;overflow-y:auto}
 .dshc-row{display:flex;align-items:center;gap:10px;padding:7px 12px;border-top:1px solid var(--dsw-alias-border-l2,#303239);font-size:12px}
 .dshc-row:first-child{border-top:0}
 .dshc-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
@@ -759,7 +761,11 @@ window.__ModuleLoader__.load({
       const reportDrop = (result) => {
         if (result?.ok === true) {
           const skipped = result.skipped?.length ?? 0
-          if (skipped > 0) flash(t('bar.droppedSome', { handled: result.handled ?? 0, skipped }), true)
+          const gone = result.missing?.length ?? 0
+          // A file that is no longer on disk could not be written back; say so
+          // instead of reporting a clean "everything reverted".
+          if (gone > 0) flash(t('bar.droppedMissing', { handled: result.handled ?? 0, missing: gone }), true)
+          else if (skipped > 0) flash(t('bar.droppedSome', { handled: result.handled ?? 0, skipped }), true)
           else flash(t('bar.droppedAll'), false)
           return
         }
@@ -770,70 +776,11 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'dshc-dock' },
         h(Styles),
-        h(
-          'div',
-          { className: 'dshc-bar' },
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'dshc-bar__icon',
-              title: open ? t('bar.collapse') : t('bar.expand'),
-              'aria-expanded': open,
-              onClick: () => setOpen((value) => !value),
-            },
-            listIcon(),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'dshc-bar__label',
-              onClick: () => setOpen((value) => !value),
-            },
-            h('span', { className: 'dshc-bar__count', role: 'status', 'aria-live': 'polite' },
-              t('bar.pending', { count: pending })),
-            
-            h('span', { className: 'dshc-chev', 'aria-hidden': true }, open ? '▴' : '▾'),
-          ),
-          h(
-            'span',
-            { className: 'dshc-stats' },
-            h('span', { className: 'dshc-plus' }, `+${formatStat(totals.added)}`),
-            h('span', { className: 'dshc-minus' }, `−${formatStat(totals.deleted)}`),
-          ),
-          h('span', { className: 'dshc-spacer' }),
-          notice !== undefined
-            ? h('span', { className: notice.bad ? 'dshc-bad' : 'dshc-ok' }, notice.text)
-            : null,
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'dshc-act',
-              disabled: busy !== '',
-              onClick: async () => {
-                if (!window.confirm(t('bar.confirmAll', { count: pending }))) return
-                reportDrop(await run('all', { op: 'rejectAll' }))
-              },
-            },
-            t('bar.dropAll'),
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'dshc-act dshc-act--primary',
-              disabled: busy !== '',
-              onClick: async () => {
-                const result = await run('all', { op: 'acceptAll' })
-                if (result?.ok === true) flash(t('bar.keptAll'), false)
-                else flash(result?.failures?.[0] ?? result?.error ?? t('bar.failed'), true)
-              },
-            },
-            t('bar.keepAll'),
-          ),
-        ),
+        // The dock sits above the composer and grows upward, so anything rendered
+        // after the bar pushes the bar up — and the toggle under the pointer jumps
+        // away as the list opens, forcing a mouse hunt to close it again. The
+        // lists therefore come first: the bar stays pinned to the composer and
+        // expanding only grows the list upward.
         live.error !== '' && data !== undefined
           ? h(
             'div',
@@ -907,6 +854,70 @@ window.__ModuleLoader__.load({
             )),
           )
           : null,
+        h(
+          'div',
+          { className: 'dshc-bar' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dshc-bar__icon',
+              title: open ? t('bar.collapse') : t('bar.expand'),
+              'aria-expanded': open,
+              onClick: () => setOpen((value) => !value),
+            },
+            listIcon(),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dshc-bar__label',
+              onClick: () => setOpen((value) => !value),
+            },
+            h('span', { className: 'dshc-bar__count', role: 'status', 'aria-live': 'polite' },
+              t('bar.pending', { count: pending })),
+            
+            h('span', { className: 'dshc-chev', 'aria-hidden': true }, open ? '▴' : '▾'),
+          ),
+          h(
+            'span',
+            { className: 'dshc-stats' },
+            h('span', { className: 'dshc-plus' }, `+${formatStat(totals.added)}`),
+            h('span', { className: 'dshc-minus' }, `−${formatStat(totals.deleted)}`),
+          ),
+          h('span', { className: 'dshc-spacer' }),
+          notice !== undefined
+            ? h('span', { className: notice.bad ? 'dshc-bad' : 'dshc-ok' }, notice.text)
+            : null,
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dshc-act',
+              disabled: busy !== '',
+              onClick: async () => {
+                if (!window.confirm(t('bar.confirmAll', { count: pending }))) return
+                reportDrop(await run('all', { op: 'rejectAll' }))
+              },
+            },
+            t('bar.dropAll'),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dshc-act dshc-act--primary',
+              disabled: busy !== '',
+              onClick: async () => {
+                const result = await run('all', { op: 'acceptAll' })
+                if (result?.ok === true) flash(t('bar.keptAll'), false)
+                else flash(result?.failures?.[0] ?? result?.error ?? t('bar.failed'), true)
+              },
+            },
+            t('bar.keepAll'),
+          ),
+        ),
       )
     }
 

@@ -126,6 +126,13 @@ window.__ModuleLoader__.load({
         'panel.statusAccepted': '已接受',
         'panel.statusRejected': '已拒绝',
         'panel.statusPartial': '部分接受',
+        'panel.layoutLabel': '面板布局',
+        'panel.layoutSide': '左右',
+        'panel.layoutStack': '上下',
+        'panel.layoutSideHint': '文件列表与 diff 左右并排',
+        'panel.layoutStackHint': '文件列表在上、diff 在下，窄面板更好读',
+        'panel.resize': '调整面板大小',
+        'panel.resizeHint': '拖动这条分隔线调整两个面板的大小（聚焦后也可用方向键）',
       },
       en: {
         'bar.pending': '{count} files to review',
@@ -207,6 +214,13 @@ window.__ModuleLoader__.load({
         'panel.statusAccepted': 'accepted',
         'panel.statusRejected': 'rejected',
         'panel.statusPartial': 'partly accepted',
+        'panel.layoutLabel': 'Pane layout',
+        'panel.layoutSide': 'Side by side',
+        'panel.layoutStack': 'Stacked',
+        'panel.layoutSideHint': 'File list and diff side by side',
+        'panel.layoutStackHint': 'File list above, diff below — easier in a narrow pane',
+        'panel.resize': 'Resize the panes',
+        'panel.resizeHint': 'Drag this divider to resize the two panes (or focus it and use the arrow keys)',
         'panel.rollbackConfirm': 'Force the workspace to {ref}? Every change after that version is discarded and cannot be recovered.',
         'panel.rolledBack': 'Rolled back to {ref}',
         'panel.refEmpty': 'No version points',
@@ -408,7 +422,7 @@ window.__ModuleLoader__.load({
 .dshc-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
 .dshc-row__open{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .dshc-row__open:focus-visible,.dshc-file:focus-visible,.dshc-ref:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#6c8cff));outline-offset:-2px}
-.dshc-path{flex:1;min-width:0;font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:11.5px;color:var(--dsw-alias-label-primary,#d7dae1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;unicode-bidi:plaintext;text-align:left}
+.dshc-path{flex:1;min-width:0;font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:11.5px;color:var(--dsw-alias-label-primary,#d7dae1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .dshc-mini{padding:2px 8px;border:1px solid var(--dsw-alias-border-l2,#303239);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary,#9aa0ad);font:inherit;font-size:11px;cursor:pointer;flex:none}
 .dshc-mini:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14));color:var(--dsw-alias-label-primary,#f2f3f5)}
 .dshc-mini--danger:hover{color:var(--dsw-alias-state-error-primary,#f07070);border-color:var(--dsw-alias-state-error-primary,#f07070);background:var(--dsw-alias-interactive-bg-hover-danger,rgba(240,112,112,.12))}
@@ -450,19 +464,39 @@ window.__ModuleLoader__.load({
 .dshc-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.16))}
 .dshc-btn--danger{color:var(--dsw-alias-state-error-primary,#f07070);border-color:var(--dsw-alias-state-error-primary,#f07070)}
 .dshc-btn--danger:hover{background:var(--dsw-alias-interactive-bg-hover-danger,rgba(240,112,112,.12))}
-.dshc-body{flex:1;display:flex;min-height:0}
-.dshc-files{width:45%;min-width:120px;border-right:1px solid var(--dsw-alias-border-l2,#303239);overflow-y:auto}
+/* Two mutually exclusive choices (the panel layout), drawn as one control. */
+.dshc-seg{display:inline-flex;border:1px solid var(--dsw-alias-border-l2,#303239);border-radius:var(--dsw-radius-sm,6px);overflow:hidden;flex:none}
+.dshc-seg__opt{padding:4px 8px;border:0;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0ad);font:inherit;font-size:11.5px;cursor:pointer}
+.dshc-seg__opt:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
+.dshc-seg__opt[aria-pressed="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.22));color:var(--dsw-alias-label-primary,#f2f3f5);font-weight:600}
+/* Two panes, either side by side or stacked. The divider is a real element the
+   user can drag, so a long path list and a wide diff can both be read without
+   fighting one fixed 45/55 split. */
+.dshc-body{flex:1;display:flex;min-height:0;min-width:0}
+.dshc-body[data-layout="side"]{flex-direction:row}
+.dshc-body[data-layout="stack"]{flex-direction:column}
+.dshc-files{flex:0 0 auto;min-width:130px;min-height:60px;overflow:auto}
+.dshc-splitter{flex:0 0 9px;position:relative;touch-action:none;background:transparent}
+.dshc-body[data-layout="side"] .dshc-splitter{cursor:col-resize}
+.dshc-body[data-layout="stack"] .dshc-splitter{cursor:row-resize}
+/* The line itself is drawn by the divider, so the panes need no border of their own. */
+.dshc-splitter::before{content:'';position:absolute;background:var(--dsw-alias-border-l2,#303239)}
+.dshc-body[data-layout="side"] .dshc-splitter::before{top:0;bottom:0;left:50%;width:1px;margin-left:-.5px}
+.dshc-body[data-layout="stack"] .dshc-splitter::before{left:0;right:0;top:50%;height:1px;margin-top:-.5px}
+.dshc-splitter:hover::before,.dshc-splitter[data-dragging="true"]::before{background:var(--dsw-alias-state-business-primary,#6c8cff);width:2px;margin-left:-1px}
+.dshc-body[data-layout="stack"] .dshc-splitter:hover::before,.dshc-body[data-layout="stack"] .dshc-splitter[data-dragging="true"]::before{width:auto;height:2px;margin-top:-1px}
+.dshc-splitter:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#6c8cff));outline-offset:-2px}
 .dshc-file{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;cursor:pointer;border:0;border-left:2px solid transparent;background:transparent;color:inherit;font:inherit;text-align:left}
 .dshc-file:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
 .dshc-file[data-selected="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14));border-left-color:var(--dsw-alias-state-business-primary,#6c8cff)}
 .dshc-file[data-handled="true"]{opacity:.55}
-.dshc-file__path{flex:1;min-width:0;font-family:var(--dsw-font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;unicode-bidi:plaintext;text-align:left}
+.dshc-file__path{flex:1;min-width:0;font-family:var(--dsw-font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .dshc-file__stat{flex:none;display:flex;gap:6px;font-family:var(--dsw-font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:11px}
 .dshc-file__status{flex:none;font-size:10.5px;line-height:16px;border-radius:var(--dsw-radius-xs,4px);padding:0 5px;border:1px solid currentColor;white-space:nowrap}
 .dshc-file__status[data-status="accepted"]{color:var(--dsw-alias-state-success-primary,#63c08a)}
 .dshc-file__status[data-status="rejected"]{color:var(--dsw-alias-state-error-primary,#f07070)}
 .dshc-file__status[data-status="partial"]{color:var(--dsw-alias-state-warning-primary,#e0b062)}
-.dshc-diff{flex:1;display:flex;flex-direction:column;min-width:0}
+.dshc-diff{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
 .dshc-diff__head{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--dsw-alias-border-l2,#303239);background:var(--dsw-alias-fill-l1,rgba(127,127,127,.1));font-size:11.5px;flex:none}
 .dshc-diff__path{flex:1;min-width:0;font-family:var(--dsw-font-mono,ui-monospace,Menlo,Consolas,monospace);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dshc-progress{flex:none;color:var(--dsw-alias-label-secondary,#9aa0ad);font-family:var(--dsw-font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:11px}
@@ -671,6 +705,42 @@ window.__ModuleLoader__.load({
       return parts.length <= 3 ? path : `…/${parts.slice(-2).join('/')}`
     }
 
+    /**
+     * The last segment of a path.
+     *
+     * A review row answers "which file", not "where it lives": the full path is
+     * long enough to truncate every row to the same useless prefix, so the row
+     * shows the file name and the path rides in its tooltip.
+     */
+    function baseName(path) {
+      const parts = String(path).split(/[\\/]/)
+      const last = parts[parts.length - 1]
+      return last === undefined || last === '' ? String(path) : last
+    }
+
+    /** Where the panel remembers its layout, so it survives a page reload. */
+    const VIEW_KEY = 'dsh-changes:view'
+
+    const readView = () => {
+      try {
+        const raw = globalThis.localStorage?.getItem(VIEW_KEY)
+        if (raw === undefined || raw === null || raw === '') return {}
+        const parsed = JSON.parse(raw)
+        return parsed !== null && typeof parsed === 'object' ? parsed : {}
+      } catch {
+        return {}
+      }
+    }
+
+    const writeView = (patch) => {
+      try {
+        globalThis.localStorage?.setItem(VIEW_KEY, JSON.stringify({ ...readView(), ...patch }))
+      } catch {
+        // Storage can be unavailable (private mode, sandbox); the layout then
+        // simply resets on reload instead of breaking the panel.
+      }
+    }
+
     /** The composer-adjacent review bar: the plugin's only change hint. */
     function ChangesBar(props) {
       const sessionId = props.sessionId
@@ -813,7 +883,7 @@ window.__ModuleLoader__.load({
                   title: file.display,
                   onClick: () => runtime.openPanel(file.path),
                 },
-                h('span', { className: 'dshc-path', title: file.display }, file.display),
+                h('span', { className: 'dshc-path', title: file.display }, baseName(file.display)),
                 h(
                   'span',
                   { className: 'dshc-stats' },
@@ -1006,6 +1076,19 @@ window.__ModuleLoader__.load({
       // not be declared after that effect.
       const [showHandled, setShowHandled] = useState(false)
       const [checkpointSeq, setCheckpointSeq] = useState('')
+      // Two panes either side by side or stacked, with a divider the user drags.
+      // The choice is remembered per browser: it is a reading preference, not
+      // Session state, so it never travels to the Host.
+      const [layout, setLayout] = useState(() => readView().layout === 'stack' ? 'stack' : 'side')
+      const [split, setSplit] = useState(() => {
+        const stored = Number(readView().split)
+        return Number.isFinite(stored) && stored >= 15 && stored <= 85 ? stored : 45
+      })
+      const bodyRef = useRef(null)
+      const splitRef = useRef(split)
+      splitRef.current = split
+      const dragRef = useRef(undefined)
+      const [dragging, setDragging] = useState(false)
       const focus = useStore(focusStore)
       useStore(localeStore)
 
@@ -1137,6 +1220,44 @@ window.__ModuleLoader__.load({
         }
       }, [sessionId])
 
+      /** Switch between side-by-side and stacked, and remember the choice. */
+      const chooseLayout = useCallback((next) => {
+        setLayout(next)
+        writeView({ layout: next })
+      }, [])
+
+      // Dragging the divider. Pointer capture keeps the gesture on the divider
+      // even when the pointer outruns it, which is what makes the drag feel solid
+      // instead of snapping back the moment the cursor leaves a 9px strip.
+      const beginDrag = useCallback((event) => {
+        const body = bodyRef.current
+        if (body === null || body === undefined) return
+        dragRef.current = { rect: body.getBoundingClientRect(), side: layout === 'side' }
+        setDragging(true)
+        event.preventDefault()
+        event.currentTarget.setPointerCapture?.(event.pointerId)
+      }, [layout])
+
+      const moveDrag = useCallback((event) => {
+        const drag = dragRef.current
+        if (drag === undefined) return
+        const ratio = drag.side
+          ? (event.clientX - drag.rect.left) / drag.rect.width
+          : (event.clientY - drag.rect.top) / drag.rect.height
+        // 15–85%: either pane stays usable, and the divider cannot be lost.
+        const clamped = Math.min(0.85, Math.max(0.15, ratio))
+        setSplit(Math.round(clamped * 100))
+        event.preventDefault()
+      }, [])
+
+      const endDrag = useCallback((event) => {
+        if (dragRef.current === undefined) return
+        dragRef.current = undefined
+        setDragging(false)
+        event.currentTarget.releasePointerCapture?.(event.pointerId)
+        writeView({ split: splitRef.current })
+      }, [])
+
       // -------------------------------------------------------------- render
 
       if (data === undefined) {
@@ -1173,6 +1294,26 @@ window.__ModuleLoader__.load({
         
         data.restored === true ? h('span', { className: 'dshc-muted' }, t('panel.restoredBadge')) : null,
         h('span', { className: 'dshc-spacer' }),
+        // Side by side or stacked: a reading preference, so it sits with the other
+        // view controls (the baseline) rather than among the review actions.
+        h(
+          'div',
+          { className: 'dshc-seg', role: 'group', 'aria-label': t('panel.layoutLabel') },
+          h('button', {
+            type: 'button',
+            className: 'dshc-seg__opt',
+            'aria-pressed': layout === 'side',
+            title: t('panel.layoutSideHint'),
+            onClick: () => chooseLayout('side'),
+          }, t('panel.layoutSide')),
+          h('button', {
+            type: 'button',
+            className: 'dshc-seg__opt',
+            'aria-pressed': layout === 'stack',
+            title: t('panel.layoutStackHint'),
+            onClick: () => chooseLayout('stack'),
+          }, t('panel.layoutStack')),
+        ),
         h(Dropdown, {
           label: t('panel.baselineLabel'),
           value: baseline,
@@ -1415,7 +1556,7 @@ window.__ModuleLoader__.load({
           title: file.display,
           onClick: () => setSelected({ path: file.path, seq: undefined }),
         },
-        h('span', { className: 'dshc-file__path' }, file.display),
+        h('span', { className: 'dshc-file__path', title: file.display }, baseName(file.display)),
         // The review state travels with the row: after a rewind a file can come
         // back pending, accepted or rejected, and the list has to say which.
         file.status === undefined || file.status === 'pending'
@@ -1433,9 +1574,14 @@ window.__ModuleLoader__.load({
         ),
       )
 
+      // The list's share of the pane; the divider rewrites it as the user drags.
+      const paneStyle = layout === 'side'
+        ? { width: `${split}%` }
+        : { height: `${split}%`, width: '100%' }
+
       const fileList = h(
         'div',
-        { className: 'dshc-files' },
+        { className: 'dshc-files', style: paneStyle },
         visibleFiles.map(fileRow),
         handledFiles.length === 0
           ? null
@@ -1594,8 +1740,43 @@ window.__ModuleLoader__.load({
         error !== '' ? h('div', { className: 'dshc-error' }, error) : null,
         h(
           'div',
-          { className: 'dshc-body' },
+          { className: 'dshc-body', 'data-layout': layout, ref: bodyRef },
           fileList,
+          h('div', {
+            className: 'dshc-splitter',
+            role: 'separator',
+            tabIndex: 0,
+            'data-dragging': dragging,
+            'aria-label': t('panel.resize'),
+            'aria-orientation': layout === 'side' ? 'vertical' : 'horizontal',
+            'aria-valuenow': split,
+            'aria-valuemin': 15,
+            'aria-valuemax': 85,
+            title: t('panel.resizeHint'),
+            onPointerDown: beginDrag,
+            onPointerMove: moveDrag,
+            onPointerUp: endDrag,
+            onPointerCancel: endDrag,
+            // Keyboard resizing: the same divider, without a pointer.
+            onKeyDown: (event) => {
+              const step = event.shiftKey ? 10 : 2
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                setSplit((value) => {
+                  const next = Math.max(15, value - step)
+                  writeView({ split: next })
+                  return next
+                })
+              } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                event.preventDefault()
+                setSplit((value) => {
+                  const next = Math.min(85, value + step)
+                  writeView({ split: next })
+                  return next
+                })
+              }
+            },
+          }),
           h('div', { className: 'dshc-diff' }, diffHead, diffBody),
         ),
       )

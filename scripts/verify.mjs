@@ -121,6 +121,14 @@ const clientChecks = {
   'disabled entries look disabled': client.includes("'data-disabled'") && client.includes('.dshc-dd__item[data-disabled="true"]'),
   'the list hangs off the right edge': client.includes("'data-align': align === 'left' ? 'left' : 'right'"),
   'an unchosen value looks unset': client.includes("'data-placeholder'"),
+  // A row answers "which file", not "where it lives": the name shows, the path is
+  // the tooltip.
+  'rows show a file name, not a path': client.includes('function baseName(')
+    && client.includes('title: file.display }, baseName(file.display)'),
+  'the panes can be stacked or side by side': client.includes("'data-layout': layout"),
+  'the divider is draggable': client.includes("className: 'dshc-splitter'")
+    && client.includes('setPointerCapture'),
+  'the pane split is remembered': client.includes("'dsh-changes:view'"),
   'vanished files are reported separately': client.includes('bar.droppedMissing'),
   // Two code paths report a bulk revert (the bar and the panel); both must know
   // about vanished files, which is exactly what one of them missed in 1.9.2.

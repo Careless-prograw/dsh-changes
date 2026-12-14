@@ -77,6 +77,10 @@ const checks = {
   'missing reads are recognised': host.includes('const isMissingError ='),
   'bulk revert skips a vanished file': host.includes("result.code === 'missing'"),
   'a vanished creation settles itself': host.includes('alreadyGone: true'),
+  // Rejecting a file must account for what was already rejected in it: the blocks
+  // below moved up, and a round undone in full must not be undone again.
+  'revert honours earlier hunk rejections': host.includes('shiftFor(diff.hunks, already, index)'),
+  'a fully rejected round is not unwound twice': host.includes('allRejected'),
   'empty session returns the full shape': host.includes('pendingBatches: 0, files: 0, pending: 0, added: 0, deleted: 0 }'),
   'state reads totals defensively': host.includes('collected.totals?.pending ?? 0'),
 }
@@ -134,6 +138,7 @@ const clientChecks = {
   'the stacked list is a chip strip': client.includes("className: layout === 'stack' ? 'dshc-files dshc-chips'"),
   'a chip keeps name and numbers together': client.includes("className: 'dshc-chip__name'"),
   'each layout keeps its own split': client.includes('splitSide') && client.includes('splitStack'),
+  'a long result never squeezes the count': client.includes('.dshc-bar__count{font-weight:600;white-space:nowrap}'),
   'vanished files are reported separately': client.includes('bar.droppedMissing'),
   // Two code paths report a bulk revert (the bar and the panel); both must know
   // about vanished files, which is exactly what one of them missed in 1.9.2.

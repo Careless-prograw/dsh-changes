@@ -1077,19 +1077,35 @@ export function apply(ctx, config) {
       lines = split.lines
       trailingNewline = split.trailingNewline
     }
+    // Hunks that were rejected earlier were written back at the time: their new
+    // side is no longer in the file, and every line below them moved up by that
+    // hunk's delta. Reversing them again would double-apply the change, and
+    // reversing the survivors at their recorded line numbers would miss by
+    // exactly that shift — which is what produced "第 2 块与记录不一致" whenever a
+    // block had been rejected before the whole file was.
+    const previous = decisionOf(sessionId, batch.seq, file.path)
+    const already = Object.entries(previous?.hunks ?? {})
+      .filter(([, state]) => state === 'reject')
+      .map(([index]) => Number(index))
+      .filter((index) => Number.isInteger(index) && index >= 0 && index < diff.hunks.length)
+
+    let reversed = 0
     for (let index = diff.hunks.length - 1; index >= 0; index -= 1) {
-      const result = reverseOne(lines, diff.hunks[index], 0)
+      if (already.includes(index)) continue
+      const shift = shiftFor(diff.hunks, already, index)
+      const result = reverseOne(lines, diff.hunks[index], shift)
       if (!result.ok) {
         return {
           ok: false,
           code: 'conflict',
-          error: `文件已漂移：第 ${index + 1} 块与记录不一致，已停止撤销`,
+          error: `文件已漂移：第 ${index + 1} 块与记录不一致，已停止撤销（文件可能在插件之外被改动过）`,
         }
       }
       lines = result.lines
+      reversed += 1
     }
     try {
-      if (diff.hunks.length > 0) await writeTextAt(absolute, renderText(lines, trailingNewline), signal, sessionId)
+      if (reversed > 0) await writeTextAt(absolute, renderText(lines, trailingNewline), signal, sessionId)
     } catch (error) {
       return { ok: false, code: 'write-failed', error: `写入失败：${messageOf(error)}` }
     }
@@ -2209,13 +2225,23 @@ export function apply(ctx, config) {
 
     // Undo every round that touched the file, newest first: that is the only
     // order whose line numbers match the content being unwound. Rounds already
-    // confirmed are included — "撤销这个文件" means back to before all of them.
+    // confirmed are included — "撤销这个文件" means back to before all of them —
+    // except a round that was already rejected in full: its content change is
+    // already gone, so unwinding it again would undo the round *before* it.
     const parts = [...merged.parts].reverse()
     let reverted = 0
     for (const part of parts) {
       const batch = collected.batches.find((candidate) => candidate.seq === part.seq)
       const file = batch?.files.find((candidate) => candidate.path === merged.path)
       if (batch === undefined || file === undefined) continue
+      const settled = decisionOf(sessionId, part.seq, merged.path)
+      const diff = await diffOf(sessionId, part.seq, merged.path, signal)
+      const hunks = diff.ok && diff.diff.kind === 'text' ? diff.diff.hunks.length : -1
+      const allRejected = settled !== undefined
+        && hunks >= 0
+        && settled.hunks !== undefined
+        && Array.from({ length: hunks }, (_, index) => settled.hunks[index]).every((state) => state === 'reject')
+      if (allRejected) continue
       const result = await revertWholeFile(sessionId, batch, file, collected.cwd, signal)
       if (!result.ok) {
         return { ...result, reverted, of: parts.length }

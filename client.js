@@ -401,9 +401,12 @@ window.__ModuleLoader__.load({
 .dshc-bar{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2,#303239);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1,#1f2024);color:var(--dsw-alias-label-primary,#f2f3f5);font-size:13px;line-height:1.5}
 .dshc-bar__icon{width:24px;height:24px;flex:none;display:grid;place-items:center;border:1px solid var(--dsw-alias-border-l2,#303239);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary,#9aa0ad);cursor:pointer;padding:0}
 .dshc-bar__icon:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14));color:var(--dsw-alias-label-primary,#f2f3f5)}
-.dshc-bar__label{display:inline-flex;align-items:center;gap:6px;padding:3px 6px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.dshc-bar__label{display:inline-flex;align-items:center;gap:6px;padding:3px 6px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:inherit;font:inherit;cursor:pointer;flex:none}
 .dshc-bar__label:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
-.dshc-bar__count{font-weight:600}
+.dshc-bar__count{font-weight:600;white-space:nowrap}
+/* A long result message must not squeeze the count into one character per line:
+   the label keeps its width and the message is the part that gets shortened. */
+.dshc-bar .dshc-bad,.dshc-bar .dshc-ok{flex:0 1 auto;min-width:0;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dshc-chev{font-size:10px;color:var(--dsw-alias-label-secondary,#9aa0ad)}
 .dshc-stats{display:flex;gap:8px;font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:11.5px}
 .dshc-plus{color:var(--dsw-alias-state-success-primary,#57c56f)}

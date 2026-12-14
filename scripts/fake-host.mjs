@@ -162,6 +162,32 @@ export async function createHost() {
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
 
+  /**
+   * One round with hand-built comparisons.
+   *
+   * `runRound` derives a single-hunk comparison, which is enough for most cases
+   * but not for a turn that touches two distant regions of one file — the shape
+   * that made "reject block 1, then reject the file" drift.
+   *
+   * @param entries - `{ path, text, diff }`: the file's new content and the exact
+   *   comparison the recorder would report for it.
+   */
+  const seedRound = async (sessionId, seq, turn, entries) => {
+    const files = []
+    const diffs = []
+    for (const entry of entries) {
+      files.push({ path: entry.path, display: entry.path, added: 1, deleted: 0 })
+      diffs.push(entry.diff)
+      if (entry.text !== undefined) disk.set(abs(entry.path), entry.text)
+    }
+    summaries.set(`${sessionId}\u0000${seq}`, { cwd, turn, files })
+    comparisons.set(`${sessionId}\u0000${seq}`, diffs)
+    for (const handler of handlers.get('session/event') ?? []) {
+      handler({ id: sessionId }, { type: 'workspace/changes', seq, data: { turn } })
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+
   const act = async (body) => {
     const route = routes.find((entry) => entry.path === `${NS}/act`)
     assert.ok(route !== undefined, 'the act route must be registered')
@@ -201,5 +227,5 @@ export async function createHost() {
     disk.delete(abs(name))
   }
 
-  return { disk, runRound, act, state, rm }
+  return { disk, runRound, seedRound, act, state, rm }
 }
